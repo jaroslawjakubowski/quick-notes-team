@@ -1,6 +1,7 @@
 {
-  "name": "Team tasks",
-  "short_name": "Team tasks",
+  "name": "Zadania zespołu",
+  "short_name": "Zadania",
+  "lang": "pl",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#141917",

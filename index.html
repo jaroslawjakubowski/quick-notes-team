@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="pl">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="theme-color" content="#141917" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#F6F8F7" media="(prefers-color-scheme: light)">
-<title>Team tasks</title>
+<title>Zadania zespołu</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>
@@ -95,65 +95,65 @@ li.empty{display:block;background:none;color:var(--soft);text-shadow:none;paddin
 <body>
 <div class="wrap">
   <header>
-    <h1 id="heading">Team tasks</h1>
+    <h1 id="heading">Zadania zespołu</h1>
     <span class="count" id="count" aria-live="polite"></span>
   </header>
 
   <section class="card" id="setupCard" hidden>
-    <h2>Not configured yet</h2>
-    <p>This page needs a Google OAuth client ID, an API key and a project number in its configuration.</p>
+    <h2>Strona nie jest jeszcze skonfigurowana</h2>
+    <p>W konfiguracji strony brakuje identyfikatora klienta Google OAuth, klucza API i numeru projektu.</p>
   </section>
 
   <section class="card" id="signInCard" hidden>
-    <h2>Shared tasks</h2>
-    <p>Sign in with the Google account the tasks file was shared with. The page only gets access to the file you choose, nothing else on your Drive.</p>
-    <div><button type="button" class="add" id="signIn">Sign in with Google</button></div>
+    <h2>Udostępnione zadania</h2>
+    <p>Zaloguj się kontem Google, któremu udostępniono plik z zadaniami. Strona dostaje dostęp tylko do pliku, który wybierzesz, i do niczego więcej na Twoim Dysku.</p>
+    <div><button type="button" class="add" id="signIn">Zaloguj przez Google</button></div>
   </section>
 
   <section class="card" id="pickCard" hidden>
-    <h2>Choose the shared file</h2>
-    <p>Pick the tasks file shared with you (e.g. “aikelo.md”, under “Shared with me”). You only do this once on this device.</p>
-    <div><button type="button" class="add" id="pick">Choose file</button></div>
+    <h2>Wybierz udostępniony plik</h2>
+    <p>Wybierz udostępniony Ci plik z zadaniami (np. „provolab.md” w zakładce „Udostępnione dla mnie”). Robisz to tylko raz na tym urządzeniu.</p>
+    <div><button type="button" class="add" id="pick">Wybierz plik</button></div>
   </section>
 
   <div id="main" hidden>
-    <div class="sync"><span id="syncNote"></span><button type="button" id="refresh">Refresh</button></div>
+    <div class="sync"><span id="syncNote"></span><button type="button" id="refresh">Odśwież</button></div>
     <form id="addForm" autocomplete="off">
-      <input type="text" id="title" placeholder="New task" aria-label="Task title" maxlength="300" required>
-      <label class="subtag"><span class="fixed" id="fixedTag"></span><input type="text" id="sub" list="subs" placeholder="tag (optional)" aria-label="Tag inside the shared tag (optional)" maxlength="60"></label>
+      <input type="text" id="title" placeholder="Nowe zadanie" aria-label="Treść zadania" maxlength="300" required>
+      <label class="subtag"><span class="fixed" id="fixedTag"></span><input type="text" id="sub" list="subs" placeholder="tag (opcjonalnie)" aria-label="Tag wewnątrz udostępnionego tagu (opcjonalnie)" maxlength="60"></label>
       <datalist id="subs"></datalist>
-      <div class="seg" id="addPrio" role="radiogroup" aria-label="Priority">
-        <button type="button" role="radio" data-p="1" aria-checked="true" aria-label="Normal">★</button>
-        <button type="button" role="radio" data-p="2" aria-checked="false" aria-label="High">★★</button>
-        <button type="button" role="radio" data-p="3" aria-checked="false" aria-label="Urgent">★★★</button>
+      <div class="seg" id="addPrio" role="radiogroup" aria-label="Priorytet">
+        <button type="button" role="radio" data-p="1" aria-checked="true" aria-label="Zwykły">★</button>
+        <button type="button" role="radio" data-p="2" aria-checked="false" aria-label="Wysoki">★★</button>
+        <button type="button" role="radio" data-p="3" aria-checked="false" aria-label="Pilny">★★★</button>
       </div>
-      <input type="date" id="due" aria-label="Due date (optional)">
-      <button class="add" id="addBtn" type="submit">Add</button>
+      <input type="date" id="due" aria-label="Termin (opcjonalnie)">
+      <button class="add" id="addBtn" type="submit">Dodaj</button>
     </form>
-    <div class="filters" id="filters" role="group" aria-label="Filter by tag"></div>
+    <div class="filters" id="filters" role="group" aria-label="Filtruj według tagu"></div>
     <div class="tabs" role="tablist">
-      <button class="tab" role="tab" id="tabOpen" aria-selected="true">Open</button>
-      <button class="tab" role="tab" id="tabDone" aria-selected="false">Done</button>
+      <button class="tab" role="tab" id="tabOpen" aria-selected="true">Otwarte</button>
+      <button class="tab" role="tab" id="tabDone" aria-selected="false">Zrobione</button>
     </div>
     <ul id="list"></ul>
   </div>
   <div class="status" id="status" role="status"></div>
-  <p class="note" id="footer" hidden>Changes are saved straight to <span id="fileName"></span> on Google Drive. Checked tasks are tidied away by the file’s owner after a short while. <button type="button" id="switchFile">Choose another file</button> · <button type="button" id="signOut">Sign out</button></p>
+  <p class="note" id="footer" hidden>Zmiany zapisują się od razu w pliku <span id="fileName"></span> na Dysku Google. Zaznaczone zadania po chwili znikają z listy (porządkuje je właściciel pliku). <button type="button" id="switchFile">Wybierz inny plik</button> · <button type="button" id="signOut">Wyloguj</button></p>
 </div>
 
 <div class="scrim" id="scrim" hidden>
   <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dTitle">
-    <h2 id="dTitle">Edit task</h2>
-    <input type="text" id="eText" aria-label="Task text" maxlength="300">
-    <div class="seg" id="ePrio" role="radiogroup" aria-label="Priority">
-      <button type="button" role="radio" data-p="1" aria-checked="true">★ Normal</button>
-      <button type="button" role="radio" data-p="2" aria-checked="false">★★ High</button>
-      <button type="button" role="radio" data-p="3" aria-checked="false">★★★ Urgent</button>
+    <h2 id="dTitle">Edytuj zadanie</h2>
+    <input type="text" id="eText" aria-label="Treść zadania" maxlength="300">
+    <div class="seg" id="ePrio" role="radiogroup" aria-label="Priorytet">
+      <button type="button" role="radio" data-p="1" aria-checked="true">★ Zwykły</button>
+      <button type="button" role="radio" data-p="2" aria-checked="false">★★ Wysoki</button>
+      <button type="button" role="radio" data-p="3" aria-checked="false">★★★ Pilny</button>
     </div>
     <div class="row">
-      <button type="button" class="btn2 warn" id="dRemove">Remove</button>
-      <button type="button" class="btn2" id="dCancel">Cancel</button>
-      <button type="button" class="add" id="dSave">Save</button>
+      <button type="button" class="btn2 warn" id="dRemove">Usuń</button>
+      <button type="button" class="btn2" id="dCancel">Anuluj</button>
+      <button type="button" class="add" id="dSave">Zapisz</button>
     </div>
   </div>
 </div>

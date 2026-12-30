@@ -51,17 +51,17 @@
     show('pickCard', configured && signedIn && !S.file);
     show('main', S.text != null);
     show('footer', !!S.file);
-    $('fileName').textContent = S.file?.name || 'the shared file';
+    $('fileName').textContent = S.file?.name || 'udostępnionym';
     if (S.text == null) { $('count').textContent = ''; return; }
 
     const model = parse(S.text);
-    const tag = model.tag || 'shared';
+    const tag = model.tag || 'udostępnione';
     $('heading').replaceChildren(el('span', { class: 'hash' }, '#'), ' ' + tag);
-    document.title = '#' + tag + ' · Team tasks';
+    document.title = '#' + tag + ' · Zadania zespołu';
     $('fixedTag').textContent = '#' + tag + ' ›';
     const tasks = model.tasks;
     const open = tasks.filter(t => !t.done);
-    $('count').textContent = `${open.length} open · ${tasks.length - open.length} done`;
+    $('count').textContent = `otwarte: ${open.length} · zrobione: ${tasks.length - open.length}`;
     $('subs').replaceChildren(...model.subs.filter(s => !s.includes(' › ')).map(s => el('option', { value: s })));
 
     const groups = ['', ...model.subs].filter(g => tasks.some(t => t.sub === g));
@@ -74,22 +74,22 @@
       .filter(t => (S.tab === 'done' ? t.done : !t.done) && (S.sub == null || t.sub === S.sub))
       .sort((a, b) => groups.indexOf(a.sub) - groups.indexOf(b.sub) || b.prio - a.prio || a.index - b.index);
     if (!shown.length) {
-      $('list').replaceChildren(el('li', { class: 'empty' }, S.tab === 'done' ? 'Nothing done here right now.' : 'Nothing open here.'));
+      $('list').replaceChildren(el('li', { class: 'empty' }, S.tab === 'done' ? 'Nic tu teraz nie jest zrobione.' : 'Nic tu nie czeka.'));
       return;
     }
     $('list').replaceChildren(...shown.map(t => el('li', { class: t.done ? 'done' : null, style: `--c:${color(label(t.sub))}` },
-      el('input', { type: 'checkbox', class: 'chk', checked: t.done, 'aria-label': (t.done ? 'Uncheck ' : 'Check ') + t.text, 'data-k': t.key }),
+      el('input', { type: 'checkbox', class: 'chk', checked: t.done, 'aria-label': (t.done ? 'Odznacz: ' : 'Zaznacz: ') + t.text, 'data-k': t.key }),
       el('div', null,
         el('div', { class: 'ttl' }, textWithLinks(t.text || t.raw)),
         el('div', { class: 'meta' },
           S.sub == null && t.sub ? el('span', null, '#' + t.sub) : null,
           t.prio > 1 ? el('span', { class: 'pill p' + t.prio }, '★'.repeat(t.prio)) : null,
-          t.due ? el('span', { class: !t.done && t.due < today() ? 'late' : null }, 'due ' + t.due) : null)),
-      el('div', { class: 'acts' }, el('button', { type: 'button', 'data-e': t.key, 'aria-label': 'Edit ' + t.text }, '•••')))));
+          t.due ? el('span', { class: !t.done && t.due < today() ? 'late' : null }, 'termin ' + t.due) : null)),
+      el('div', { class: 'acts' }, el('button', { type: 'button', 'data-e': t.key, 'aria-label': 'Edytuj: ' + t.text }, '•••')))));
   }
   const setSync = text => { $('syncNote').textContent = text; };
   const setStatus = text => { $('status').textContent = text || ''; };
-  const stamp = () => S.at ? new Date(S.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+  const stamp = () => S.at ? new Date(S.at).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }) : '';
 
   /* ---------- Google sign-in ---------- */
   function initAuth() {
@@ -98,7 +98,7 @@
       client_id: CONFIG.clientId,
       scope: SCOPE,
       callback: response => {
-        if (response.error) { setStatus('Google sign-in did not finish: ' + response.error); return; }
+        if (response.error) { setStatus('Logowanie Google się nie powiodło: ' + response.error); return; }
         S.token = response.access_token;
         S.tokenExp = Date.now() + (Number(response.expires_in) || 3600) * 1000 - 60000;
         write(STORE.token, { token: S.token, exp: S.tokenExp }, sessionStorage);
@@ -106,19 +106,19 @@
         render();
         if (S.file) { if (S.waiting.length) replayWaiting(); else load(); }
       },
-      error_callback: e => setStatus(e?.type === 'popup_closed' ? 'Sign-in window was closed.' : 'Google sign-in failed. Try again.'),
+      error_callback: e => setStatus(e?.type === 'popup_closed' ? 'Okno logowania zostało zamknięte.' : 'Logowanie Google nie powiodło się. Spróbuj ponownie.'),
     });
   }
   function signIn() {
     initAuth();
-    if (!tokenClient) { setStatus('Google sign-in is still loading. Try again in a moment.'); return; }
+    if (!tokenClient) { setStatus('Logowanie Google jeszcze się wczytuje. Spróbuj za chwilę.'); return; }
     tokenClient.requestAccessToken({ prompt: '' });
   }
   function tokenExpired() {
     S.token = null; S.tokenExp = 0;
     write(STORE.token, null, sessionStorage);
-    setStatus('Your Google session expired. Tap “Sign in again” to continue.');
-    $('refresh').textContent = 'Sign in again';
+    setStatus('Sesja Google wygasła. Stuknij „Zaloguj ponownie”, aby kontynuować.');
+    $('refresh').textContent = 'Zaloguj ponownie';
     render();
   }
 
@@ -132,7 +132,7 @@
     return pickerReady;
   }
   async function pick() {
-    try { await loadPicker(); } catch { setStatus('Could not load the Google file chooser. Check the connection and try again.'); return; }
+    try { await loadPicker(); } catch { setStatus('Nie udało się wczytać wyboru plików Google. Sprawdź połączenie i spróbuj ponownie.'); return; }
     const shared = new google.picker.DocsView(google.picker.ViewId.DOCS).setOwnedByMe(false).setMode(google.picker.DocsViewMode.LIST);
     const mine = new google.picker.DocsView(google.picker.ViewId.DOCS).setOwnedByMe(true).setMode(google.picker.DocsViewMode.LIST);
     new google.picker.PickerBuilder()
@@ -141,12 +141,12 @@
       .setAppId(CONFIG.appId)
       .addView(shared)
       .addView(mine)
-      .setTitle('Choose the shared tasks file')
+      .setTitle('Wybierz udostępniony plik z zadaniami')
       .setCallback(data => {
         if (data.action !== google.picker.Action.PICKED) return;
         const doc = data.docs?.[0];
         if (!doc) return;
-        if (!/\.(md|markdown|txt)$/i.test(doc.name || '')) { setStatus(`“${doc.name}” is not a Markdown file. Choose the .md file that was shared with you.`); return; }
+        if (!/\.(md|markdown|txt)$/i.test(doc.name || '')) { setStatus(`„${doc.name}” to nie jest plik Markdown. Wybierz plik .md, który został Ci udostępniony.`); return; }
         S.file = { id: doc.id, name: doc.name };
         write(STORE.file, S.file);
         S.text = null; write(STORE.cache, null);
@@ -175,8 +175,8 @@
 
   function explain(e) {
     if (e instanceof AuthError) { tokenExpired(); return ''; }
-    if (e?.noAccess) return 'This account cannot open the file any more. Ask for it to be shared again, or choose another file.';
-    return 'Could not reach Google Drive. Check the connection and try again.';
+    if (e?.noAccess) return 'To konto nie ma już dostępu do pliku. Poproś o ponowne udostępnienie albo wybierz inny plik.';
+    return 'Brak połączenia z Dyskiem Google. Sprawdź połączenie i spróbuj ponownie.';
   }
   function remember(text) {
     S.text = text; S.at = Date.now();
@@ -189,12 +189,12 @@
     S.loading = true; $('refresh').disabled = true;
     try {
       remember(await readFile());
-      setSync(`Up to date · ${stamp()}`);
+      setSync(`Aktualne · ${stamp()}`);
       setStatus('');
     } catch (e) {
       const why = explain(e);
       if (why) setStatus(why);
-      if (S.text != null) setSync(`Last copy from ${stamp()}`);
+      if (S.text != null) setSync(`Ostatnia kopia z ${stamp()}`);
     } finally { S.loading = false; $('refresh').disabled = false; render(); }
   }
 
@@ -205,18 +205,18 @@
     // since the file may differ (e.g. a change replayed after signing in again).
     const optimistic = apply(S.text, op);
     if (optimistic != null) { S.text = optimistic; render(); }
-    setSync('Saving…');
+    setSync('Zapisywanie…');
     S.queue = S.queue.then(async () => {
       try {
         const fresh = await readFile();
         const next = apply(fresh, op);
         if (next != null) await writeFile(next);
         remember(next ?? fresh);
-        setSync(`Saved · ${stamp()}`);
+        setSync(`Zapisano · ${stamp()}`);
         setStatus('');
       } catch (e) {
-        if (e instanceof AuthError) { S.waiting.push(op); explain(e); setSync('Not saved yet: sign in again to save.'); return; }
-        setStatus('Not saved: ' + explain(e));
+        if (e instanceof AuthError) { S.waiting.push(op); explain(e); setSync('Jeszcze nie zapisano: zaloguj się ponownie, aby zapisać.'); return; }
+        setStatus('Nie zapisano: ' + explain(e));
         await load();
       } finally { render(); }
     });
@@ -250,7 +250,7 @@
     setStatus(''); render();
   });
   $('refresh').addEventListener('click', () => {
-    if (!S.token || S.tokenExp <= Date.now()) { $('refresh').textContent = 'Refresh'; signIn(); return; }
+    if (!S.token || S.tokenExp <= Date.now()) { $('refresh').textContent = 'Odśwież'; signIn(); return; }
     load();
   });
   $('addForm').addEventListener('submit', e => {
@@ -295,14 +295,14 @@
   const saved = read(STORE.token, sessionStorage);
   if (saved?.token && saved.exp > Date.now()) { S.token = saved.token; S.tokenExp = saved.exp; }
   const cache = read(STORE.cache);
-  if (S.file && cache?.id === S.file.id && typeof cache.text === 'string') { S.text = cache.text; S.at = cache.at; setSync(`Last copy from ${stamp()}`); }
+  if (S.file && cache?.id === S.file.id && typeof cache.text === 'string') { S.text = cache.text; S.at = cache.at; setSync(`Ostatnia kopia z ${stamp()}`); }
   render();
   if (CONFIG.clientId) {
     const gis = document.createElement('script');
     gis.src = 'https://accounts.google.com/gsi/client';
     gis.async = true;
-    gis.onload = () => { initAuth(); if (S.file && !S.token) setStatus(S.text != null ? 'Tap “Sign in again” to refresh and save changes.' : ''); if (S.file && !S.token) $('refresh').textContent = 'Sign in again'; };
-    gis.onerror = () => setStatus('Could not load Google sign-in. Check the connection.');
+    gis.onload = () => { initAuth(); if (S.file && !S.token) setStatus(S.text != null ? 'Stuknij „Zaloguj ponownie”, aby odświeżyć i zapisać zmiany.' : ''); if (S.file && !S.token) $('refresh').textContent = 'Zaloguj ponownie'; };
+    gis.onerror = () => setStatus('Nie udało się wczytać logowania Google. Sprawdź połączenie.');
     document.head.append(gis);
   }
   load();
