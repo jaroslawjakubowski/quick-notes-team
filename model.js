@@ -1,13 +1,24 @@
-/* Markdown model of a shared tasks file: `# tag`, tasks, `## subtag` sections.
-   Same rules as Quick Notes on the Mac (task identity, priority marks, sections). */
+/* Markdown model of a shared tasks file: `# tag`, an optional `Osoby: JO, JJ` line (the people
+   tasks can be assigned to), tasks (`- [ ] text @JO !!`) and `## subtag` sections.
+   Same rules as Quick Notes on the Mac (task identity, priority marks, people, sections). */
 'use strict';
 (function (root) {
   const TASK = /^([ \t]*[-*+][ \t]+)\[([ xX])\][ \t]+(.*\S.*)$/;
   const HEADING = /^(#{1,6})[ \t]+(.*?)[ \t#]*$/;
+  const PEOPLE = /^[ \t]*(?:osoby|people)[ \t]*:[ \t]*(.*)$/i;
+  const MENTION = /(^|[ \t]+)@([\p{L}\d_-]+)(?=[ \t]|$)/gu;
 
   /** Lowercase, spaces collapsed, trailing priority marks dropped: how Quick Notes matches tasks. */
   const baseKey = t => String(t).replace(/[ \t]+!{1,3}[ \t]*$/, '').toLowerCase().split(/\s+/).filter(Boolean).join(' ');
   const titleKey = t => String(t).toLowerCase().split(/\s+/).filter(Boolean).join(' ');
+  const PRIORITY = /[ \t]+!{1,3}[ \t]*$/;
+  const withoutPeople = t => String(t).replace(MENTION, '').trim();
+  const peopleIn = t => [...String(t).matchAll(MENTION)].map(m => m[2]);
+  /** Identity of a task line's content: its text without priority marks and `@people`. */
+  const taskKey = content => baseKey(withoutPeople(String(content).replace(PRIORITY, '')));
+  /** Task content from its parts: `text @JO @JJ !!`. */
+  const compose = (text, people, priority) =>
+    withPriority([String(text).trim(), ...(people || []).map(p => '@' + p)].join(' '), priority);
 
   /** Replaces trailing ` !!` / ` !!!` marks with `priority` marks (1 or less removes them). */
   function withPriority(line, priority) {
@@ -19,7 +30,7 @@
   function parse(md) {
     const lines = String(md || '').split(/\r?\n/);
     let tag = '', sub = '', subLevel = 0;
-    const tasks = [], subs = [];
+    const tasks = [], subs = [], people = [];
     lines.forEach((line, index) => {
       const hd = line.match(HEADING);
       if (hd) {
@@ -31,20 +42,28 @@
         if (!subs.includes(sub)) subs.push(sub);
         return;
       }
+      const pp = !people.length && line.match(PEOPLE);
+      if (pp) {
+        for (const name of pp[1].split(/[\s,;]+/).map(n => n.replace(/^@/, '')).filter(Boolean)) {
+          if (!people.some(p => p.toLowerCase() === name.toLowerCase())) people.push(name);
+        }
+        return;
+      }
       const it = line.match(TASK);
       if (!it) return;
       const raw = it[3].trim();
       const prio = (raw.match(/[ \t](!{2,3})[ \t]*$/) || [])[1]?.length || 1;
-      const plain = raw.replace(/[ \t]+!{1,3}[ \t]*$/, '');
+      const assignees = peopleIn(raw.replace(PRIORITY, ''));
+      const plain = withoutPeople(raw.replace(PRIORITY, ''));
       const due = (plain.match(/\(do (\d{4}-\d{2}-\d{2})\)/) || [])[1] || '';
       const text = plain.replace(/\s*\(do \d{4}-\d{2}-\d{2}\)/, '').trim();
-      tasks.push({ index, raw, plain, key: baseKey(raw), text, prio, due, done: it[2] !== ' ', sub });
+      tasks.push({ index, raw, plain, key: taskKey(raw), text, prio, due, assignees, done: it[2] !== ' ', sub });
     });
-    return { tag, tasks, subs };
+    return { tag, tasks, subs, people };
   }
 
   function findTask(lines, key) {
-    return lines.findIndex(line => { const m = line.match(TASK); return !!m && baseKey(m[3]) === key; });
+    return lines.findIndex(line => { const m = line.match(TASK); return !!m && taskKey(m[3]) === key; });
   }
   const level = line => { const m = line.match(/^(#{1,6})[ \t]+\S/); return m ? m[1].length : 0; };
   const isBlank = line => !line.trim();
@@ -94,19 +113,28 @@
         lines.splice(i, 1);
         break;
       case 'edit': {
+        // New wording; people and priority stay.
         if (i < 0) return null;
-        const value = String(op.text || '').trim();
+        const value = withoutPeople(String(op.text || '').replace(PRIORITY, ''));
         if (!value) return null;
         const m = lines[i].match(TASK);
         const prio = (m[3].match(/[ \t](!{2,3})[ \t]*$/) || [])[1]?.length || 1;
-        if (baseKey(value) !== op.key && findTask(lines, baseKey(value)) >= 0) return null;
-        lines[i] = withPriority(`${m[1]}[${m[2]}] ${value}`, prio);
+        if (taskKey(value) !== op.key && findTask(lines, taskKey(value)) >= 0) return null;
+        lines[i] = `${m[1]}[${m[2]}] ` + compose(value, peopleIn(m[3].replace(PRIORITY, '')), prio);
+        break;
+      }
+      case 'assign': {
+        // Replaces the people of a task (`people`: [] unassigns).
+        if (i < 0) return null;
+        const m = lines[i].match(TASK);
+        const prio = (m[3].match(/[ \t](!{2,3})[ \t]*$/) || [])[1]?.length || 1;
+        lines[i] = `${m[1]}[${m[2]}] ` + compose(withoutPeople(m[3].replace(PRIORITY, '')), op.people, prio);
         break;
       }
       case 'add': {
-        const value = String(op.text || '').trim();
-        if (!value || findTask(lines, baseKey(value)) >= 0) return null;
-        insert(lines, withPriority('- [ ] ' + value, op.priority), op.sub);
+        const value = withoutPeople(String(op.text || ''));
+        if (!value || findTask(lines, taskKey(value)) >= 0) return null;
+        insert(lines, '- [ ] ' + compose(value, op.people, op.priority), op.sub);
         break;
       }
       default:
@@ -116,7 +144,7 @@
     return result === text ? null : result;
   }
 
-  const api = { baseKey, withPriority, parse, apply };
+  const api = { baseKey, taskKey, withPriority, parse, apply };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TeamModel = api;
 })(this);

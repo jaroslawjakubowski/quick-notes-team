@@ -4,13 +4,15 @@
 'use strict';
 (() => {
   const SCOPE = 'https://www.googleapis.com/auth/drive.file';
-  const STORE = { token: 'team.token.v1', file: 'team.file.v1', cache: 'team.cache.v1' };
-  const { parse, apply, baseKey } = window.TeamModel;
+  const STORE = { token: 'team.token.v1', file: 'team.file.v1', cache: 'team.cache.v1', person: 'team.person.v1' };
+  const { parse, apply, taskKey } = window.TeamModel;
   const $ = id => document.getElementById(id);
 
   const S = {
     token: null, tokenExp: 0, file: null, text: null, at: 0,
     tab: 'open', sub: null, editing: null, addPrio: 1, editPrio: 1,
+    // Person filter: null all, '' nobody assigned, else initials. Remembered on this device.
+    person: null, addPeople: [], editPeople: [], people: [],
     queue: Promise.resolve(), waiting: [], loading: false,
   };
   let tokenClient = null, pickerReady = null;
@@ -29,6 +31,12 @@
     return 1.05 / (0.2126 * lin(f(0)) + 0.7152 * lin(f(8)) + 0.0722 * lin(f(4)) + 0.05);
   }
   function color(name) { const h = HUES[hash(name.toLowerCase()) % HUES.length]; let l = 44; while (l > 18 && contrast(h, 72, l) < 4.5) l--; return `hsl(${h},72%,${l}%)`; }
+  const PERSON_COLORS = ['#1F5FBF', '#B23A48', '#2E7D32', '#7B3FA0', '#A15C00', '#00796B'];
+  const personColor = name => {
+    const i = S.people.findIndex(p => p.toLowerCase() === String(name).toLowerCase());
+    return PERSON_COLORS[(i < 0 ? hash(String(name).toLowerCase()) : i) % PERSON_COLORS.length];
+  };
+  const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
   const el = (tag, attrs, ...kids) => {
     const e = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs || {})) { if (v == null || v === false) continue; if (k === 'class') e.className = v; else if (k === 'style') e.style.cssText = v; else e.setAttribute(k, v === true ? '' : v); }
@@ -42,6 +50,13 @@
   }
   const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const show = (id, on) => { $(id).hidden = !on; };
+  const avatar = name => el('span', { class: 'av', style: `--pc:${personColor(name)}`, title: name }, String(name).slice(0, 3).toUpperCase());
+  /** Toggle chips for choosing people (add form and edit dialog). */
+  function renderWho(id, selected) {
+    $(id).hidden = !S.people.length;
+    $(id).replaceChildren(el('span', { class: 'lbl' }, 'Dla:'),
+      ...S.people.map(p => el('button', { type: 'button', class: 'pchip', 'aria-pressed': String(selected.some(x => same(x, p))), 'data-p': p, 'aria-label': p }, avatar(p))));
+  }
 
   function render() {
     const configured = CONFIG.clientId && CONFIG.apiKey && CONFIG.appId;
@@ -59,19 +74,31 @@
     $('heading').replaceChildren(el('span', { class: 'hash' }, '#'), ' ' + tag);
     document.title = '#' + tag + ' · Zadania zespołu';
     $('fixedTag').textContent = '#' + tag + ' ›';
+    S.people = model.people;
+    if (S.person && !S.people.some(p => same(p, S.person))) S.person = null;
+    const mine = t => S.person == null || (S.person === '' ? !t.assignees.length : t.assignees.some(a => same(a, S.person)));
     const tasks = model.tasks;
     const open = tasks.filter(t => !t.done);
     $('count').textContent = `otwarte: ${open.length} · zrobione: ${tasks.length - open.length}`;
     $('subs').replaceChildren(...model.subs.filter(s => !s.includes(' › ')).map(s => el('option', { value: s })));
 
+    const inTab = t => (S.tab === 'done' ? t.done : !t.done);
+    const byPerson = p => tasks.filter(t => inTab(t) && (p === '' ? !t.assignees.length : t.assignees.some(a => same(a, p)))).length;
+    $('people').replaceChildren(...(S.people.length ? [
+      el('button', { type: 'button', class: 'pchip plain', 'aria-pressed': String(S.person == null), 'data-person': '*' }, `Wszyscy ${tasks.filter(inTab).length}`),
+      ...S.people.map(p => el('button', { type: 'button', class: 'pchip', 'aria-pressed': String(S.person != null && same(S.person, p)), 'data-person': p, 'aria-label': `${p}: ${byPerson(p)}` }, avatar(p), String(byPerson(p)))),
+      el('button', { type: 'button', class: 'pchip plain', 'aria-pressed': String(S.person === ''), 'data-person': '' }, `Bez osoby ${byPerson('')}`),
+    ] : []));
+    renderWho('addWho', S.addPeople);
+
     const groups = ['', ...model.subs].filter(g => tasks.some(t => t.sub === g));
     const label = g => g || '#' + tag;
-    const counts = g => tasks.filter(t => t.sub === g && (S.tab === 'done' ? t.done : !t.done)).length;
+    const counts = g => tasks.filter(t => t.sub === g && inTab(t) && mine(t)).length;
     $('filters').replaceChildren(...(groups.length > 1 ? groups : []).map(g =>
       el('button', { type: 'button', class: 'fchip', style: `--c:${color(label(g))}`, 'aria-pressed': String(S.sub === g), 'data-s': g }, `${label(g)} ${counts(g)}`)));
 
     const shown = tasks
-      .filter(t => (S.tab === 'done' ? t.done : !t.done) && (S.sub == null || t.sub === S.sub))
+      .filter(t => inTab(t) && mine(t) && (S.sub == null || t.sub === S.sub))
       .sort((a, b) => groups.indexOf(a.sub) - groups.indexOf(b.sub) || b.prio - a.prio || a.index - b.index);
     if (!shown.length) {
       $('list').replaceChildren(el('li', { class: 'empty' }, S.tab === 'done' ? 'Nic tu teraz nie jest zrobione.' : 'Nic tu nie czeka.'));
@@ -85,7 +112,11 @@
           S.sub == null && t.sub ? el('span', null, '#' + t.sub) : null,
           t.prio > 1 ? el('span', { class: 'pill p' + t.prio }, '★'.repeat(t.prio)) : null,
           t.due ? el('span', { class: !t.done && t.due < today() ? 'late' : null }, 'termin ' + t.due) : null)),
-      el('div', { class: 'acts' }, el('button', { type: 'button', 'data-e': t.key, 'aria-label': 'Edytuj: ' + t.text }, '•••')))));
+      el('div', { class: 'acts' },
+        S.people.length ? el('button', { type: 'button', class: 'assign', 'data-a': t.key,
+          'aria-label': (t.assignees.length ? 'Przypisane: ' + t.assignees.join(', ') : 'Nieprzypisane') + '. Zmień osobę' },
+        t.assignees.length ? t.assignees.map(avatar) : el('span', { class: 'av none' }, '+')) : null,
+        el('button', { type: 'button', 'data-e': t.key, 'aria-label': 'Edytuj: ' + t.text }, '•••')))));
   }
   const setSync = text => { $('syncNote').textContent = text; };
   const setStatus = text => { $('status').textContent = text || ''; };
@@ -258,7 +289,8 @@
     const title = $('title').value.trim(); if (!title) return;
     const due = $('due').value;
     const sub = $('sub').value.trim().replace(/^#+\s*/, '') || (S.sub || '');
-    change({ op: 'add', text: title + (due ? ` (do ${due})` : ''), priority: S.addPrio, sub: sub || undefined });
+    const people = S.addPeople.length ? S.addPeople : (S.person ? [S.person] : []);
+    change({ op: 'add', text: title + (due ? ` (do ${due})` : ''), priority: S.addPrio, sub: sub || undefined, people });
     $('title').value = ''; $('due').value = ''; $('title').focus();
   });
   $('list').addEventListener('change', e => {
@@ -266,11 +298,38 @@
     change({ op: 'toggle', key: k, done: e.target.checked });
   });
   $('list').addEventListener('click', e => {
-    const k = e.target.closest('button')?.dataset.e; if (k == null) return;
+    const button = e.target.closest('button'); if (!button) return;
+    const a = button.dataset.a;
+    if (a != null) {
+      // Quick assign: nobody → each person in turn → nobody (several people: edit dialog).
+      const t = parse(S.text).tasks.find(x => x.key === a); if (!t) return;
+      const at = t.assignees.length === 1 ? S.people.findIndex(p => same(p, t.assignees[0])) : -1;
+      const next = t.assignees.length > 1 || at === S.people.length - 1 ? [] : [S.people[at + 1]];
+      change({ op: 'assign', key: t.key, people: next });
+      return;
+    }
+    const k = button.dataset.e; if (k == null) return;
     const t = parse(S.text).tasks.find(x => x.key === k); if (!t) return;
     S.editing = t; S.editPrio = t.prio; setSeg('ePrio', t.prio);
+    S.editPeople = [...t.assignees]; renderWho('eWho', S.editPeople);
     $('eText').value = t.plain;
     $('scrim').hidden = false; $('eText').focus();
+  });
+  $('people').addEventListener('click', e => {
+    const p = e.target.closest('button')?.dataset.person; if (p == null) return;
+    S.person = p === '*' ? null : p;
+    write(STORE.person, S.person);
+    S.addPeople = [];
+    render();
+  });
+  const toggleIn = (list, p) => list.some(x => same(x, p)) ? list.filter(x => !same(x, p)) : [...list, p];
+  $('addWho').addEventListener('click', e => {
+    const p = e.target.closest('button')?.dataset.p; if (p == null) return;
+    S.addPeople = toggleIn(S.addPeople, p); renderWho('addWho', S.addPeople);
+  });
+  $('eWho').addEventListener('click', e => {
+    const p = e.target.closest('button')?.dataset.p; if (p == null) return;
+    S.editPeople = toggleIn(S.editPeople, p); renderWho('eWho', S.editPeople);
   });
   const closeDlg = () => { $('scrim').hidden = true; S.editing = null; };
   $('dCancel').addEventListener('click', closeDlg);
@@ -279,8 +338,11 @@
   $('dSave').addEventListener('click', () => {
     const t = S.editing; closeDlg(); if (!t) return;
     const text = $('eText').value.trim();
+    const key = text && text !== t.plain ? taskKey(text) : t.key;
     if (text && text !== t.plain) change({ op: 'edit', key: t.key, text });
-    if (t.prio !== S.editPrio) change({ op: 'setPriority', key: text && text !== t.plain ? baseKey(text) : t.key, priority: S.editPrio });
+    if (t.prio !== S.editPrio) change({ op: 'setPriority', key, priority: S.editPrio });
+    const before = t.assignees.map(x => x.toLowerCase()).sort().join(' '), after = S.editPeople.map(x => x.toLowerCase()).sort().join(' ');
+    if (before !== after) change({ op: 'assign', key, people: S.editPeople });
   });
   $('dRemove').addEventListener('click', () => { const t = S.editing; closeDlg(); if (t) change({ op: 'remove', key: t.key }); });
   $('filters').addEventListener('click', e => { const s = e.target.closest('button')?.dataset.s; if (s == null) return; S.sub = S.sub === s ? null : s; render(); });
@@ -292,6 +354,7 @@
 
   /* ---------- start ---------- */
   S.file = read(STORE.file);
+  S.person = read(STORE.person);
   const saved = read(STORE.token, sessionStorage);
   if (saved?.token && saved.exp > Date.now()) { S.token = saved.token; S.tokenExp = saved.exp; }
   const cache = read(STORE.cache);

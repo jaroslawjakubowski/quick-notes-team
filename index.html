@@ -50,6 +50,22 @@ button{font:inherit;cursor:pointer}
 .add{background:var(--accent);color:var(--accent-ink);border:0;border-radius:6px;padding:10px 18px;font-weight:600;min-height:44px}
 .add:disabled{opacity:.5;cursor:not-allowed}
 .filters{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+.people{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.people:empty{display:none}
+.pchip{display:inline-flex;align-items:center;gap:6px;background:var(--panel);color:var(--soft);border:1px solid var(--hair);border-radius:999px;padding:4px 12px 4px 4px;font-size:13px;font-variant-numeric:tabular-nums;min-height:36px}
+.pchip.plain{padding:4px 12px}
+.pchip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.av{display:inline-grid;place-content:center;width:26px;height:26px;border-radius:50%;background:var(--pc,#555);color:#fff;font-size:11px;font-weight:700;letter-spacing:.02em;text-shadow:none;flex:none}
+.av.none{background:none;border:1.5px dashed currentColor;color:inherit;opacity:.75;font-size:15px;font-weight:400}
+.who{display:flex;flex-wrap:wrap;gap:6px;align-items:center;grid-column:1 / -1}
+.who .lbl{color:var(--soft);font-size:14px;margin-right:2px}
+.who .pchip{min-height:40px;padding:6px}
+.acts{display:flex;align-items:center;gap:2px}
+.assign{background:none;border:0;padding:4px;border-radius:999px;display:flex;color:#fff;min-height:36px;align-items:center}
+.assign .av{box-shadow:0 0 0 2px rgba(255,255,255,.9)}
+.assign .av+.av{margin-left:-5px}
+.who .pchip[aria-pressed=false] .av{opacity:.45}
+.assign .av.none{box-shadow:none}
 .filters:empty{display:none}
 .fchip{background:var(--panel);color:var(--soft);border:1px solid var(--hair);border-radius:999px;padding:6px 12px;font-size:13px;font-variant-numeric:tabular-nums;min-height:36px}
 .fchip::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--c,var(--faint));margin-right:6px}
@@ -128,8 +144,10 @@ li.empty{display:block;background:none;color:var(--soft);text-shadow:none;paddin
         <button type="button" role="radio" data-p="3" aria-checked="false" aria-label="Pilny">★★★</button>
       </div>
       <input type="date" id="due" aria-label="Termin (opcjonalnie)">
+      <div class="who" id="addWho" role="group" aria-label="Dla kogo" hidden></div>
       <button class="add" id="addBtn" type="submit">Dodaj</button>
     </form>
+    <div class="people" id="people" role="group" aria-label="Filtruj według osoby"></div>
     <div class="filters" id="filters" role="group" aria-label="Filtruj według tagu"></div>
     <div class="tabs" role="tablist">
       <button class="tab" role="tab" id="tabOpen" aria-selected="true">Otwarte</button>
@@ -150,6 +168,7 @@ li.empty{display:block;background:none;color:var(--soft);text-shadow:none;paddin
       <button type="button" role="radio" data-p="2" aria-checked="false">★★ Wysoki</button>
       <button type="button" role="radio" data-p="3" aria-checked="false">★★★ Pilny</button>
     </div>
+    <div class="who" id="eWho" role="group" aria-label="Przypisane osoby" hidden></div>
     <div class="row">
       <button type="button" class="btn2 warn" id="dRemove">Usuń</button>
       <button type="button" class="btn2" id="dCancel">Anuluj</button>
