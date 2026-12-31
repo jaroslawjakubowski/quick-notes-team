@@ -14,6 +14,8 @@
     // Person filter: null all, '' nobody assigned, else initials. Remembered on this device.
     person: null, addPeople: [], editPeople: [], people: [],
     queue: Promise.resolve(), waiting: [], loading: false,
+    // Changes queued but not yet saved, and the last text this page saved (see readFile).
+    unsaved: [], written: null,
   };
   let tokenClient = null, pickerReady = null;
 
@@ -201,17 +203,36 @@
   }
   const fileUrl = id => `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?alt=media&supportsAllDrives=true`;
   const uploadUrl = id => `https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(id)}?uploadType=media&supportsAllDrives=true`;
-  const readFile = async () => (await drive(fileUrl(S.file.id))).text();
-  const writeFile = text => drive(uploadUrl(S.file.id), { method: 'PATCH', headers: { 'Content-Type': 'text/markdown; charset=utf-8' }, body: text });
+  const metaUrl = id => `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?fields=version&supportsAllDrives=true`;
+  /* Drive can serve the previous content for a few seconds after a write. The file's version
+     number is reliable, so when nobody wrote after our last save, our saved text is the file. */
+  async function readFile() {
+    const [meta, content] = await Promise.all([
+      drive(metaUrl(S.file.id)).then(r => r.json()),
+      drive(fileUrl(S.file.id)).then(r => r.text()),
+    ]);
+    const version = Number(meta.version) || 0;
+    if (S.written && S.written.id === S.file.id && version <= S.written.version) return S.written.text;
+    S.written = null;
+    return content;
+  }
+  async function writeFile(text) {
+    const response = await drive(uploadUrl(S.file.id) + '&fields=version', { method: 'PATCH', headers: { 'Content-Type': 'text/markdown; charset=utf-8' }, body: text });
+    const meta = await response.json().catch(() => ({}));
+    S.written = { id: S.file.id, version: Number(meta.version) || 0, text };
+  }
 
   function explain(e) {
     if (e instanceof AuthError) { tokenExpired(); return ''; }
     if (e?.noAccess) return 'To konto nie ma już dostępu do pliku. Poproś o ponowne udostępnienie albo wybierz inny plik.';
     return 'Brak połączenia z Dyskiem Google. Sprawdź połączenie i spróbuj ponownie.';
   }
+  /** Stores the file as saved on Drive and shows it with the changes still being saved on top,
+      so a refresh in between never makes a tapped change jump back. */
   function remember(text) {
-    S.text = text; S.at = Date.now();
+    S.at = Date.now();
     write(STORE.cache, { id: S.file.id, text, at: S.at });
+    S.text = S.unsaved.reduce((md, op) => apply(md, op) ?? md, text);
   }
 
   async function load() {
@@ -236,16 +257,20 @@
     // since the file may differ (e.g. a change replayed after signing in again).
     const optimistic = apply(S.text, op);
     if (optimistic != null) { S.text = optimistic; render(); }
+    S.unsaved.push(op);
     setSync('Zapisywanie…');
     S.queue = S.queue.then(async () => {
+      const done = () => { S.unsaved = S.unsaved.filter(x => x !== op); };
       try {
         const fresh = await readFile();
         const next = apply(fresh, op);
         if (next != null) await writeFile(next);
+        done();
         remember(next ?? fresh);
         setSync(`Zapisano · ${stamp()}`);
         setStatus('');
       } catch (e) {
+        done();
         if (e instanceof AuthError) { S.waiting.push(op); explain(e); setSync('Jeszcze nie zapisano: zaloguj się ponownie, aby zapisać.'); return; }
         setStatus('Nie zapisano: ' + explain(e));
         await load();
